@@ -30,9 +30,8 @@ jobs:
           ./configure \
             --with-intl=none \
             --without-inspector \
-            --without-npm \
-            --without-corepack
-
+            --without-npm 
+            
           make -j"$(sysctl -n hw.ncpu)"
 
           strip out/Release/node

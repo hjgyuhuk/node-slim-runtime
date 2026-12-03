@@ -1,0 +1,47 @@
+name: Build Slim Node.js (macOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      node_version:
+        description: 'Node.js 版本号 (必须带 v 前缀)'
+        required: true
+        default: 'v26.14.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest # Apple Silicon (arm64)
+
+    steps:
+      - name: 下载 Node.js 源码
+        run: |
+          git clone --depth 1 --branch ${{ inputs.node_version }} https://github.com/nodejs/node.git
+
+      - name: 编译 Node (macOS arm64 + ThinLTO)
+        working-directory: node
+        run: |
+          export CFLAGS="-Os -flto=thin"
+          export CXXFLAGS="-Os -flto=thin"
+          export LDFLAGS="-flto=thin"
+
+          ./configure \
+            --with-intl=none \
+            --without-inspector \
+            --without-npm \
+            --without-corepack
+
+          make -j"$(sysctl -n hw.ncpu)"
+
+          strip out/Release/node
+          codesign --sign - --force out/Release/node
+          cp out/Release/node ../node-slim-darwin-arm64
+
+      - name: 上传到 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.node_version }}-slim
+          name: Node.js ${{ inputs.node_version }} (Slim macOS)
+          files: node-slim-darwin-arm64

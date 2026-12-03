@@ -1,0 +1,56 @@
+name: Build Slim Node.js (Linux)
+
+on:
+  workflow_dispatch:
+    inputs:
+      node_version:
+        description: 'Node.js 版本号 (必须带 v 前缀)'
+        required: true
+        default: 'v26.14.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 清理磁盘空间（防止编译爆盘）
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: 安装 Clang 与 LLD（支持 ThinLTO）
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+
+      - name: 下载 Node.js 源码
+        run: |
+          git clone --depth 1 --branch ${{ inputs.node_version }} https://github.com/nodejs/node.git
+
+      - name: 编译 Node (Linux x64 + ThinLTO)
+        working-directory: node
+        run: |
+          export CC="clang"
+          export CXX="clang++"
+          export CFLAGS="-Os -flto=thin"
+          export CXXFLAGS="-Os -flto=thin"
+          export LDFLAGS="-flto=thin -fuse-ld=lld"
+
+          ./configure \
+            --with-intl=none \
+            --without-inspector \
+            --without-npm
+
+          make -j"$(nproc)"
+
+          strip out/Release/node
+          cp out/Release/node ../node-slim-linux-x64
+
+      - name: 上传到 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.node_version }}-slim
+          name: Node.js ${{ inputs.node_version }} (Slim Linux)
+          files: node-slim-linux-x64
